@@ -581,6 +581,21 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
     }
 
     const QSize naturalSize = switchingVisibleMenu ? incomingSize : m_currentMenu->sizeHint();
+
+    // PM_MenuDesktopFrameWidth is symmetric: reserving vertical panel space
+    // also pushes a left-aligned popup away from the screen's left edge.
+    // Ordinary top-level dropdowns do not need that safety inset. Keep it
+    // for oversized dropdowns and leave the nested submenu protection intact.
+    const QRect safeArea = workArea.intersected(screenGeometry.adjusted(
+        inset, inset, -inset, -inset));
+    const int popupInset = naturalSize.height() > safeArea.height() ? inset : 0;
+    if (m_currentMenu->property("menuDesktopFrameWidth").toInt() != popupInset) {
+        m_currentMenu->setProperty("menuDesktopFrameWidth", popupInset);
+        // Invalidate QMenu's cached action rectangles without invoking the
+        // automatic resize from a StyleChange during a live popup grab.
+        QResizeEvent layoutRefresh(m_currentMenu->size(), m_currentMenu->size());
+        QCoreApplication::sendEvent(m_currentMenu, &layoutRefresh);
+    }
     const int desktopFrame = qMax(0, m_currentMenu->style()->pixelMetric(
         QStyle::PM_MenuDesktopFrameWidth, nullptr, m_currentMenu));
     // The style's desktop frame already reserves panel space against the
