@@ -7,9 +7,8 @@
 import QtQuick
 import QtQuick.Controls
 
-import org.kde.ksvg as KSvg
-import org.kde.plasma.components as PC3
 import org.kde.kirigami as Kirigami
+import org.kde.qqc2desktopstyle.private as StylePrivate
 
 AbstractButton {
     id: controlRoot
@@ -19,21 +18,9 @@ AbstractButton {
 
     signal activated()
 
-    // QMenu opens on press, so we'll replicate that here
+    // Preserve the native QMenu press and mouse-grab switching lifecycle.
     hoverEnabled: true
-
-    // This will trigger even if hoverEnabled has just became true and the
-    // mouse cursor is already hovering.
-    //
-    // In practice, this never works, at least on X11: when menuIsOpen the
-    // hover event would not be delivered. Instead we rely on
-    // plasmoid.requestActivateIndex signal to filter
-    // QEvent::MouseMove events and tell us when to change the index.
     onHoveredChanged: if (hovered && menuIsOpen) { activated(); }
-
-    // You don't actually have to "close" the menu via click/pressed handlers.
-    // Instead, the menu will be closed automatically, as by any
-    // other "outside of the menu" click event.
     onPressed: activated()
 
     enum State {
@@ -42,8 +29,7 @@ AbstractButton {
         Down
     }
 
-    property int menuState: {
-        // can't trust hovered state while QMenu is grabbing mouse pointer.
+    readonly property int menuState: {
         if (down) {
             return MenuDelegate.State.Down;
         } else if (hovered && !menuIsOpen) {
@@ -55,46 +41,89 @@ AbstractButton {
     Kirigami.MnemonicData.controlType: Kirigami.MnemonicData.SecondaryControl
     Kirigami.MnemonicData.label: text
 
-    topPadding: rest.margins.top
-    leftPadding: rest.margins.left
-    rightPadding: rest.margins.right
-    bottomPadding: rest.margins.bottom
+    // The Plasma shell's Kirigami theme can have a different palette from
+    // Qt Widgets. Supply the application palette's menu-relevant roles to
+    // the desktop-style bridge without changing the panel's own theme.
+    SystemPalette {
+        id: applicationPalette
+        colorGroup: SystemPalette.Active
+    }
+
+    SystemPalette {
+        id: disabledPalette
+        colorGroup: SystemPalette.Disabled
+    }
+
+    Kirigami.Theme.inherit: false
+    Kirigami.Theme.colorSet: Kirigami.Theme.Window
+    Kirigami.Theme.textColor: enabled ? applicationPalette.windowText : disabledPalette.windowText
+    Kirigami.Theme.backgroundColor: applicationPalette.window
+    Kirigami.Theme.highlightColor: applicationPalette.highlight
+    Kirigami.Theme.highlightedTextColor: applicationPalette.highlightedText
+    Kirigami.Theme.disabledTextColor: disabledPalette.windowText
+
+    // Use the font and CT_MenuBarItem size hint supplied by the active
+    // application style, not Plasma's menubar SVG margins.
+    font: nativeItem.font
+    implicitWidth: nativeItem.implicitWidth
+    implicitHeight: nativeItem.implicitHeight
+    padding: 0
+    spacing: 0
+
+    TextMetrics {
+        id: labelMetrics
+        font: nativeItem.font
+        text: controlRoot.Kirigami.MnemonicData.plainTextLabel
+    }
+
+    FontMetrics {
+        id: menuFontMetrics
+        font: nativeItem.font
+    }
+
+    readonly property real distributionIconSize: Kirigami.Units.iconSizes.sizeForLabels
+    readonly property real distributionIconSpace: leadingIcon.length > 0
+        ? distributionIconSize + Kirigami.Units.smallSpacing
+        : 0
 
     Accessible.description: i18nc("@info:usagetip", "Open a menu")
 
-    background: KSvg.FrameSvgItem {
-        id: rest
-        imagePath: "widgets/menubaritem"
-        prefix: switch (controlRoot.menuState) {
-            case MenuDelegate.State.Down: return "pressed";
-            case MenuDelegate.State.Hover: return "hover";
-            case MenuDelegate.State.Rest: return "normal";
-        }
+    background: StylePrivate.StyleItem {
+        id: nativeItem
+        control: controlRoot
+        elementType: "menubaritem"
+        text: controlRoot.Kirigami.MnemonicData.mnemonicLabel
+        hints: ({ "showUnderlined": controlRoot.Kirigami.MnemonicData.active })
+        active: true
+        enabled: controlRoot.enabled
+        hover: controlRoot.menuState === MenuDelegate.State.Hover
+        selected: controlRoot.menuState !== MenuDelegate.State.Rest
+        sunken: controlRoot.menuState === MenuDelegate.State.Down
+
+        // Qt's native menubar item paints either text or an icon, not both.
+        // Reserve balanced space for the optional icon so the style can
+        // paint one continuous heading, including its native text.
+        contentWidth: Math.ceil(labelMetrics.advanceWidth + 2 * controlRoot.distributionIconSpace)
+        contentHeight: Math.ceil(Math.max(menuFontMetrics.height,
+            controlRoot.distributionIconSpace > 0 ? controlRoot.distributionIconSize : 0))
     }
 
-    contentItem: PC3.Label {
-        id: menuLabel
-
-        leftPadding: menuIcon.visible
-            ? menuIcon.width + Kirigami.Units.smallSpacing
-            : 0
-
-        text: controlRoot.Kirigami.MnemonicData.richTextLabel
-        textFormat: Text.StyledText
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
-        color: controlRoot.menuState === MenuDelegate.State.Rest
-            ? Kirigami.Theme.textColor
-            : Kirigami.Theme.highlightedTextColor
-
+    // The native StyleItem paints the entire heading and its text. This
+    // overlay adds only the optional distribution icon, never a second label.
+    contentItem: Item {
         Kirigami.Icon {
             id: menuIcon
             visible: controlRoot.leadingIcon.length > 0
             source: controlRoot.leadingIcon
-            width: Kirigami.Units.iconSizes.sizeForLabels
+            width: controlRoot.distributionIconSize
             height: width
-            anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
+
+            readonly property real nativeMargin: Math.max(0,
+                (nativeItem.implicitWidth - nativeItem.contentWidth) / 2)
+            x: controlRoot.mirrored
+                ? parent.width - width - nativeMargin
+                : nativeMargin
         }
     }
 }
