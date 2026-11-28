@@ -22,6 +22,7 @@ The C++ backend follows `plasma-workspace/applets/appmenu/appmenuapplet.cpp` fro
 - the persistent visible menu is created with the source menu's QWidget parent, exactly as Global Menu creates `m_currentMenu`;
 - each heading has a source `QMenu`; its `QAction`s are transferred into the persistent visible menu when that heading becomes active;
 - switching headings returns the current actions to the previous source and transfers the next source's actions into the same visible menu;
+- during traversal, the visible popup retains its geometry while actions are transferred, avoiding temporary zero-size native windows and loss of focus on Wayland; the replacement menu's natural size is measured before the transfer to prevent inherited width;
 - **closing the popup does not remove/reinsert its actions inside `aboutToHide`**. As in Global Menu, `aboutToHide` only restores the source menu's `menuAction` relationship and clears the active index. This preserves Qt's native outside-click / mouse-replay lifecycle;
 - when another heading becomes active, the existing visible `QMenu` is **moved and repopulated**, not closed and replaced by a second popup;
 - while the native popup is open, an application event filter handles pointer movement from its QMenus (including submenus) and the panel window; hit-testing uses the actual heading bounds and the same native trigger as a click;
