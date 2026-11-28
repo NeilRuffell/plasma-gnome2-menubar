@@ -467,6 +467,10 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
     // the popup's grab/focus and Qt subsequently closes it when another
     // application was active. Keep its geometry stable during the transfer.
     const bool switchingVisibleMenu = m_currentMenu->isVisible();
+    // The visible QMenu caches action widths using its minimumWidth().
+    // Measure the incoming, populated source menu before fixing the old
+    // popup's size, so that width cannot leak into the replacement's hint.
+    const QSize incomingSize = switchingVisibleMenu ? actionMenu->sizeHint() : QSize();
     const QSize previousMinimum = m_currentMenu->minimumSize();
     const QSize previousMaximum = m_currentMenu->maximumSize();
     if (switchingVisibleMenu) {
@@ -488,11 +492,11 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
 
     if (switchingVisibleMenu) {
         // Restore both original constraints only after the replacement
-        // actions are present. The final adjustSize() below computes the
-        // replacement menu's normal style-dependent geometry.
+        // actions are present. The final geometry uses the incoming menu's
+        // unconstrained size hint, not the width cached during the transfer.
         m_currentMenu->setMaximumSize(previousMaximum);
         m_currentMenu->setMinimumSize(previousMinimum);
-        traceSwitch("released popup geometry", m_currentMenu->size(), "sizeHint", m_currentMenu->sizeHint());
+        traceSwitch("released popup geometry", m_currentMenu->size(), "incoming sizeHint", incomingSize);
     }
 
     QTimer::singleShot(0, ctx, ungrabMouseHack);
@@ -513,7 +517,7 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
     // Apply the final size and position together for a visible popup, rather
     // than issuing separate native resize and move requests.
     const QSize targetSize = switchingVisibleMenu
-        ? m_currentMenu->sizeHint().expandedTo(m_currentMenu->minimumSize()).boundedTo(m_currentMenu->maximumSize()).expandedTo(QSize(1, 1))
+        ? incomingSize.expandedTo(m_currentMenu->minimumSize()).boundedTo(m_currentMenu->maximumSize()).expandedTo(QSize(1, 1))
         : (m_currentMenu->adjustSize(), m_currentMenu->size());
     pos = QPoint(qBound(geo.x(), pos.x(), qMax(geo.x(), geo.x() + geo.width() - targetSize.width())),
                  qBound(geo.y(), pos.y(), qMax(geo.y(), geo.y() + geo.height() - targetSize.height())));
