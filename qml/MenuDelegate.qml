@@ -15,6 +15,7 @@ AbstractButton {
 
     property bool menuIsOpen: false
     property string leadingIcon: ""
+    property int requestedIconSize: 0
 
     signal activated()
 
@@ -87,7 +88,8 @@ AbstractButton {
         font: nativeItem.font
     }
 
-    readonly property real distributionIconSize: Kirigami.Units.iconSizes.sizeForLabels
+    readonly property real distributionIconSize: requestedIconSize > 0
+        ? requestedIconSize : Kirigami.Units.iconSizes.sizeForLabels
     readonly property real distributionIconSpace: leadingIcon.length > 0
         ? distributionIconSize + Kirigami.Units.smallSpacing
         : 0

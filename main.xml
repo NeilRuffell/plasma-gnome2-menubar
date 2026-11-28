@@ -12,5 +12,21 @@
             <label>Show distribution icon before Applications</label>
             <default>false</default>
         </entry>
+        <entry name="distributionIcon" type="String">
+            <label>Applications icon</label>
+            <default>start-here</default>
+        </entry>
+        <entry name="distributionIconSize" type="Int">
+            <label>Applications icon size (0 follows the default)</label>
+            <default>0</default>
+        </entry>
+        <entry name="menuIconSize" type="Int">
+            <label>Dropdown icon size (0 follows the application style)</label>
+            <default>0</default>
+        </entry>
+        <entry name="menuFontPercent" type="Int">
+            <label>Dropdown font size as a percentage of the system menu font</label>
+            <default>100</default>
+        </entry>
     </group>
 </kcfg>

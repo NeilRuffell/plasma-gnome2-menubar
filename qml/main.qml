@@ -309,7 +309,13 @@ PlasmoidItem {
         onCountChanged: root.markSystemDirty()
     }
 
+    function updateMenuAppearance() {
+        Plasmoid.setMenuAppearance(Plasmoid.configuration.menuIconSize,
+                                   Plasmoid.configuration.menuFontPercent)
+    }
+
     Component.onCompleted: {
+        updateMenuAppearance()
         Plasmoid.showIcons = Plasmoid.configuration.showIcons
         kcmEntries = Plasmoid.preferenceTree()
         applicationsDirty = true
@@ -336,6 +342,14 @@ PlasmoidItem {
 
     Connections {
         target: Plasmoid.configuration
+
+        function onMenuIconSizeChanged() {
+            root.updateMenuAppearance()
+        }
+
+        function onMenuFontPercentChanged() {
+            root.updateMenuAppearance()
+        }
 
         function onShowIconsChanged() {
             Plasmoid.showIcons = Plasmoid.configuration.showIcons
@@ -419,7 +433,9 @@ PlasmoidItem {
                 Layout.fillWidth: root.vertical
                 Layout.fillHeight: !root.vertical
                 text: modelData
-                leadingIcon: index === 0 && Plasmoid.configuration.showDistributionIcon ? "start-here" : ""
+                leadingIcon: index === 0 && Plasmoid.configuration.showDistributionIcon
+                    ? (Plasmoid.configuration.distributionIcon || "start-here") : ""
+                requestedIconSize: Plasmoid.configuration.distributionIconSize
                 Kirigami.MnemonicData.active: altState.pressed
 
                 down: Plasmoid.currentIndex === index

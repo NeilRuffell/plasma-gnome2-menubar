@@ -44,6 +44,7 @@ public:
     bool showIcons() const;
     void setShowIcons(bool showIcons);
 
+    Q_INVOKABLE void setMenuAppearance(int iconSize, int fontPercent);
     Q_INVOKABLE void clearMenu(int topIndex);
     Q_INVOKABLE int addSubmenu(int topIndex, int parentHandle, const QString &text, const QVariant &icon = {});
     Q_INVOKABLE void addAction(int topIndex,
@@ -94,6 +95,7 @@ private:
     void setCurrentIndex(int index);
     void onMenuAboutToHide();
     void restoreCurrentMenuActions();
+    void applyMenuAppearance(QMenu *menu);
 
     // Global Menu's top-level source menus are submenus of one root QMenu.
     // Mirroring that hierarchy gives the persistent visible menu the same
@@ -102,6 +104,8 @@ private:
     std::array<MenuState, 3> m_menus;
     int m_currentIndex = -1;
     bool m_showIcons = true;
+    int m_menuIconSize = 0;
+    int m_menuFontPercent = 100;
 
     QPointer<QMenu> m_currentMenu;
     QPointer<QMenu> m_sourceMenu;

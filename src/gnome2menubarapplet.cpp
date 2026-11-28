@@ -16,11 +16,13 @@
 #include <Plasma/Plasma>
 
 #include <QAction>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
 #include <QEnterEvent>
 #include <QEvent>
 #include <QFileInfo>
+#include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeyEvent>
@@ -30,6 +32,7 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QStandardPaths>
+#include <QStyle>
 #include <QTimer>
 #include <QWidget>
 #include <QWindow>
@@ -187,6 +190,67 @@ void Gnome2MenuBarApplet::setShowIcons(bool showIcons)
     Q_EMIT showIconsChanged();
 }
 
+void Gnome2MenuBarApplet::applyMenuAppearance(QMenu *menu)
+{
+    if (!menu) {
+        return;
+    }
+
+    // Native style implementations (including HumanQt) can honor this
+    // per-menu metric directly. A zero value restores their normal size.
+    const bool iconSizeChanged = menu->property("menuIconSize").toInt() != m_menuIconSize;
+    menu->setProperty("menuIconSize", m_menuIconSize);
+
+    if (m_menuFontPercent == 100) {
+        menu->setFont(QFont());
+    } else {
+        QFont font = QApplication::font("QMenu");
+        const qreal factor = m_menuFontPercent / 100.0;
+        if (font.pointSizeF() > 0) {
+            font.setPointSizeF(font.pointSizeF() * factor);
+        } else if (font.pixelSize() > 0) {
+            font.setPixelSize(qMax(1, qRound(font.pixelSize() * factor)));
+        }
+        menu->setFont(font);
+    }
+
+    if (iconSizeChanged) {
+        // QMenu caches item geometry; notify it that the style metrics changed.
+        QEvent change(QEvent::StyleChange);
+        QCoreApplication::sendEvent(menu, &change);
+    }
+}
+
+void Gnome2MenuBarApplet::setMenuAppearance(int iconSize, int fontPercent)
+{
+    iconSize = iconSize >= 8 && iconSize <= 64 ? iconSize : 0;
+    fontPercent = qBound(100, fontPercent, 200);
+    if (m_menuIconSize == iconSize && m_menuFontPercent == fontPercent) {
+        return;
+    }
+
+    // Do not reconfigure a visible popup midway through a native menu grab.
+    if (m_currentMenu && m_currentMenu->isVisible()) {
+        m_currentMenu->hide();
+    }
+
+    m_menuIconSize = iconSize;
+    m_menuFontPercent = fontPercent;
+    m_menuRoot->setStyleSheet(QString());
+    applyMenuAppearance(m_menuRoot);
+    const auto menus = m_menuRoot->findChildren<QMenu *>();
+    for (QMenu *menu : menus) {
+        applyMenuAppearance(menu);
+    }
+
+    // For styles without the optional native metric, use Qt's standard
+    // icon-size style hint, scoped to our menu tree. Do not specify any
+    // colors, backgrounds, borders, padding, or menu-item painting rules.
+    if (iconSize > 0 && m_menuRoot->style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, m_menuRoot) != iconSize) {
+        m_menuRoot->setStyleSheet(QStringLiteral("QMenu { icon-size: %1px; }").arg(iconSize));
+    }
+}
+
 QMenu *Gnome2MenuBarApplet::sourceMenu(int index) const
 {
     if (!validTopIndex(index)) {
@@ -270,6 +334,7 @@ int Gnome2MenuBarApplet::addSubmenu(int topIndex, int parentHandle, const QStrin
     // parent menu, the submenu is also parented to that menu, and QAction::setMenu
     // makes that parent-owned action the submenu's override menuAction.
     auto *submenu = new QMenu(parentMenu);
+    applyMenuAppearance(submenu);
     auto *submenuAction = new QAction(parentMenu);
     submenuAction->setText(text);
     const QIcon menuIcon = iconFromVariant(icon);
@@ -422,6 +487,7 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
     // Keep the persistent native popup, as in Global Menu.
     if (!m_currentMenu) {
         m_currentMenu = new QMenu(qobject_cast<QWidget *>(actionMenu->parent()));
+        applyMenuAppearance(m_currentMenu);
         connect(m_currentMenu, &QMenu::aboutToHide, this, &Gnome2MenuBarApplet::onMenuAboutToHide, Qt::UniqueConnection);
     }
 
