@@ -454,12 +454,26 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
         }
     };
 
-    // Keep this block structurally aligned with AppMenuApplet::trigger() in
-    // plasma-workspace 6.6.5 FullView.
+    // Keep the persistent native popup, as in Global Menu.
     if (!m_currentMenu) {
         m_currentMenu = new QMenu(qobject_cast<QWidget *>(actionMenu->parent()));
         connect(m_currentMenu, &QMenu::aboutToHide, this, &Gnome2MenuBarApplet::onMenuAboutToHide, Qt::UniqueConnection);
-    } else if (m_sourceMenu != actionMenu) {
+    }
+
+    // QMenu::actionEvent() immediately calls resize(sizeHint()) for every
+    // added/removed action while visible. Emptying the popup can produce a
+    // zero dimension, causing QWidget to hide its native window even though
+    // the QWidget itself remains logically visible. On Wayland this loses
+    // the popup's grab/focus and Qt subsequently closes it when another
+    // application was active. Keep its geometry stable during the transfer.
+    const bool switchingVisibleMenu = m_currentMenu->isVisible();
+    const QSize previousMinimum = m_currentMenu->minimumSize();
+    const QSize previousMaximum = m_currentMenu->maximumSize();
+    if (switchingVisibleMenu) {
+        traceSwitch("holding popup geometry", m_currentMenu->size());
+        m_currentMenu->setFixedSize(m_currentMenu->size().expandedTo(QSize(1, 1)));
+    }
+    if (m_sourceMenu != actionMenu) {
         restoreCurrentMenuActions();
     }
 
@@ -471,6 +485,15 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
         m_currentMenu->addAction(action);
     }
     menuAction->setMenu(m_currentMenu);
+
+    if (switchingVisibleMenu) {
+        // Restore both original constraints only after the replacement
+        // actions are present. The final adjustSize() below computes the
+        // replacement menu's normal style-dependent geometry.
+        m_currentMenu->setMaximumSize(previousMaximum);
+        m_currentMenu->setMinimumSize(previousMinimum);
+        traceSwitch("released popup geometry", m_currentMenu->size(), "sizeHint", m_currentMenu->sizeHint());
+    }
 
     QTimer::singleShot(0, ctx, ungrabMouseHack);
 
@@ -487,12 +510,16 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
         pos.setY(pos.y() + ctx->height());
     }
 
-    m_currentMenu->adjustSize();
-    pos = QPoint(qBound(geo.x(), pos.x(), geo.x() + geo.width() - m_currentMenu->width()),
-                 qBound(geo.y(), pos.y(), geo.y() + geo.height() - m_currentMenu->height()));
+    // Apply the final size and position together for a visible popup, rather
+    // than issuing separate native resize and move requests.
+    const QSize targetSize = switchingVisibleMenu
+        ? m_currentMenu->sizeHint().expandedTo(m_currentMenu->minimumSize()).boundedTo(m_currentMenu->maximumSize()).expandedTo(QSize(1, 1))
+        : (m_currentMenu->adjustSize(), m_currentMenu->size());
+    pos = QPoint(qBound(geo.x(), pos.x(), qMax(geo.x(), geo.x() + geo.width() - targetSize.width())),
+                 qBound(geo.y(), pos.y(), qMax(geo.y(), geo.y() + geo.height() - targetSize.height())));
 
     if (m_currentMenu->isVisible()) {
-        m_currentMenu->move(pos);
+        m_currentMenu->setGeometry(QRect(pos, targetSize));
     } else {
         QCoreApplication::instance()->installEventFilter(this);
         m_currentMenu->winId(); // create window handle, as Global Menu does
