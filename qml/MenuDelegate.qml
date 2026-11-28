@@ -73,7 +73,13 @@ AbstractButton {
     TextMetrics {
         id: labelMetrics
         font: nativeItem.font
-        text: controlRoot.Kirigami.MnemonicData.plainTextLabel
+        text: controlRoot.iconTextPrefix + controlRoot.Kirigami.MnemonicData.plainTextLabel
+    }
+
+    TextMetrics {
+        id: iconSpaceMetrics
+        font: nativeItem.font
+        text: "\u00a0"
     }
 
     FontMetrics {
@@ -86,13 +92,21 @@ AbstractButton {
         ? distributionIconSize + Kirigami.Units.smallSpacing
         : 0
 
+    // Qt draws a centered text-only menubar item. Font-measured nonbreaking
+    // spaces reserve the leading icon slot within that text layout, rather
+    // than adding an equally large empty slot on the trailing side.
+    readonly property string iconTextPrefix: distributionIconSpace > 0
+        ? (mirrored ? "\u200f" : "\u200e")
+            + "\u00a0".repeat(Math.ceil(distributionIconSpace / Math.max(1, iconSpaceMetrics.advanceWidth)))
+        : ""
+
     Accessible.description: i18nc("@info:usagetip", "Open a menu")
 
     background: StylePrivate.StyleItem {
         id: nativeItem
         control: controlRoot
         elementType: "menubaritem"
-        text: controlRoot.Kirigami.MnemonicData.mnemonicLabel
+        text: controlRoot.iconTextPrefix + controlRoot.Kirigami.MnemonicData.mnemonicLabel
         hints: ({ "showUnderlined": controlRoot.Kirigami.MnemonicData.active })
         active: true
         enabled: controlRoot.enabled
@@ -100,10 +114,8 @@ AbstractButton {
         selected: controlRoot.menuState !== MenuDelegate.State.Rest
         sunken: controlRoot.menuState === MenuDelegate.State.Down
 
-        // Qt's native menubar item paints either text or an icon, not both.
-        // Reserve balanced space for the optional icon so the style can
-        // paint one continuous heading, including its native text.
-        contentWidth: Math.ceil(labelMetrics.advanceWidth + 2 * controlRoot.distributionIconSpace)
+        // Include the leading icon reservation only once in the native size hint.
+        contentWidth: Math.ceil(labelMetrics.advanceWidth)
         contentHeight: Math.ceil(Math.max(menuFontMetrics.height,
             controlRoot.distributionIconSpace > 0 ? controlRoot.distributionIconSize : 0))
     }
