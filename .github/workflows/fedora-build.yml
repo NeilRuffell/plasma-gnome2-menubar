@@ -15,7 +15,7 @@ jobs:
         run: |
           dnf install -y \
             git cmake ninja-build gcc-c++ extra-cmake-modules \
-            libplasma-devel kf6-kconfig-devel kf6-kcoreaddons-devel
+            libplasma-devel kf6-kconfig-devel kf6-kcoreaddons-devel kf6-kservice-devel
 
       - name: Check out repository
         uses: actions/checkout@v4

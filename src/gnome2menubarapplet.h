@@ -45,6 +45,7 @@ public:
     void setShowIcons(bool showIcons);
 
     Q_INVOKABLE void setMenuAppearance(int iconSize, int fontPercent);
+    Q_INVOKABLE QVariantMap applicationMetadata(QObject *model, int row) const;
     Q_INVOKABLE void clearMenu(int topIndex);
     Q_INVOKABLE int addSubmenu(int topIndex, int parentHandle, const QString &text, const QVariant &icon = {});
     Q_INVOKABLE void addAction(int topIndex,

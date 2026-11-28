@@ -14,7 +14,7 @@ include(KDECompilerSettings NO_POLICY_SCOPE)
 include(FeatureSummary)
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Widgets Quick)
-find_package(KF6 6.0 REQUIRED COMPONENTS Config CoreAddons)
+find_package(KF6 6.0 REQUIRED COMPONENTS Config CoreAddons Service)
 find_package(Plasma 6.0 REQUIRED)
 
 plasma_add_applet(org.local.plasma.gnome2menubar
@@ -38,6 +38,7 @@ target_link_libraries(org.local.plasma.gnome2menubar PRIVATE
     Plasma::Plasma
     KF6::ConfigCore
     KF6::CoreAddons
+    KF6::Service
 )
 
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

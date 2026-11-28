@@ -71,25 +71,73 @@ PlasmoidItem {
         }
     }
 
-    function appendKickerModel(topIndex, parentHandle, sourceModel, depth) {
+    // Partition one snapshot of Kicker's live hierarchy. Administrative
+    // entries are moved, not copied; original model/row pairs still launch
+    // through Kicker. Deduplicate Administration by desktop storage ID.
+    function collectApplications(sourceModel, administration, seen, depth) {
+        const nodes = []
         if (!sourceModel || depth > 8) {
-            return
+            return nodes
         }
 
+        let pendingSeparator = false
         for (let row = 0; row < sourceModel.count; ++row) {
             const text = sourceModel.labelForRow(row)
             const childModel = sourceModel.modelForRow(row)
             const iconValue = modelIcon(sourceModel, row)
+            let node = null
 
             if (childModel) {
-                const submenuHandle = Plasmoid.addSubmenu(topIndex, parentHandle, qMenuText(text), iconValue)
-                if (submenuHandle >= 0) {
-                    appendKickerModel(topIndex, submenuHandle, childModel, depth + 1)
+                const children = collectApplications(childModel, administration, seen, depth + 1)
+                if (children.length > 0) {
+                    node = { kind: "group", text: text, icon: iconValue, children: children }
                 }
             } else if (!text || String(text).trim().length === 0) {
+                pendingSeparator = nodes.length > 0
+            } else {
+                const metadata = Plasmoid.applicationMetadata(sourceModel, row)
+                const item = { kind: "application", text: text, icon: iconValue,
+                               model: sourceModel, row: row }
+                if (metadata.administration === true && metadata.id) {
+                    const key = String(metadata.id)
+                    if (!seen[key]) {
+                        seen[key] = true
+                        administration.push(item)
+                    }
+                } else {
+                    node = item
+                }
+            }
+
+            if (node) {
+                if (pendingSeparator) {
+                    nodes.push({ kind: "separator" })
+                    pendingSeparator = false
+                }
+                nodes.push(node)
+            }
+        }
+        return nodes
+    }
+
+    function applicationTrees() {
+        const administration = []
+        const applications = collectApplications(applicationsModel, administration, Object.create(null), 0)
+        administration.sort((a, b) => String(a.text).localeCompare(String(b.text)))
+        return { applications: applications, administration: administration }
+    }
+
+    function appendApplicationNodes(topIndex, parentHandle, nodes) {
+        for (const node of nodes) {
+            if (node.kind === "group") {
+                const handle = Plasmoid.addSubmenu(topIndex, parentHandle, qMenuText(node.text), node.icon)
+                if (handle >= 0) {
+                    appendApplicationNodes(topIndex, handle, node.children)
+                }
+            } else if (node.kind === "separator") {
                 Plasmoid.addSeparator(topIndex, parentHandle)
             } else {
-                Plasmoid.addModelAction(topIndex, parentHandle, qMenuText(text), iconValue, sourceModel, row, true)
+                Plasmoid.addModelAction(topIndex, parentHandle, qMenuText(node.text), node.icon, node.model, node.row, true)
             }
         }
     }
@@ -127,20 +175,10 @@ PlasmoidItem {
         }
     }
 
-    function findApplicationsCategoryModel(label) {
-        for (let row = 0; row < applicationsModel.count; ++row) {
-            const childModel = applicationsModel.modelForRow(row)
-            if (childModel && applicationsModel.labelForRow(row) === label) {
-                return childModel
-            }
-        }
-        return null
-    }
-
-    function rebuildApplications() {
+    function rebuildApplications(nodes) {
         const topIndex = 0
         Plasmoid.clearMenu(topIndex)
-        appendKickerModel(topIndex, 0, applicationsModel, 0)
+        appendApplicationNodes(topIndex, 0, nodes)
         applicationsDirty = false
     }
 
@@ -207,7 +245,7 @@ PlasmoidItem {
         placesDirty = false
     }
 
-    function rebuildSystem() {
+    function rebuildSystem(administrationNodes) {
         const topIndex = 2
         Plasmoid.clearMenu(topIndex)
 
@@ -225,9 +263,10 @@ PlasmoidItem {
             qMenuText(i18n("Administration")),
             "preferences-system-administration"
         )
-        const systemApplicationsModel = findApplicationsCategoryModel(i18n("System"))
-        if (systemApplicationsModel) {
-            appendKickerModel(topIndex, administrationHandle, systemApplicationsModel, 0)
+        if (administrationNodes.length > 0) {
+            appendApplicationNodes(topIndex, administrationHandle, administrationNodes)
+        } else {
+            Plasmoid.addAction(topIndex, administrationHandle, qMenuText(i18n("No Administrative Tools")), "", "", false)
         }
 
         Plasmoid.addSeparator(topIndex, 0)
@@ -245,14 +284,17 @@ PlasmoidItem {
     // inside the hover activation path. If an active menu changes underneath
     // us, leave it dirty and rebuild it immediately after it becomes inactive.
     function refreshDirtyMenus() {
-        if (applicationsDirty && Plasmoid.currentIndex !== 0) {
-            rebuildApplications()
+        const updateApplications = applicationsDirty && Plasmoid.currentIndex !== 0
+        const updateSystem = systemDirty && Plasmoid.currentIndex !== 2
+        const trees = updateApplications || updateSystem ? applicationTrees() : null
+        if (updateApplications) {
+            rebuildApplications(trees.applications)
         }
         if (placesDirty && Plasmoid.currentIndex !== 1) {
             rebuildPlaces()
         }
-        if (systemDirty && Plasmoid.currentIndex !== 2) {
-            rebuildSystem()
+        if (updateSystem) {
+            rebuildSystem(trees.administration)
         }
     }
 

@@ -13,8 +13,10 @@
 #include <KDesktopFile>
 #include <KPluginMetaData>
 #include <KRuntimePlatform>
+#include <KService>
 #include <Plasma/Plasma>
 
+#include <QAbstractItemModel>
 #include <QAction>
 #include <QApplication>
 #include <QCoreApplication>
@@ -35,6 +37,7 @@
 #include <QStandardPaths>
 #include <QStyle>
 #include <QTimer>
+#include <QUrl>
 #include <QWidget>
 #include <QWindow>
 
@@ -289,6 +292,60 @@ QIcon Gnome2MenuBarApplet::iconFromVariant(const QVariant &value) const
     }
 
     return {};
+}
+
+QVariantMap Gnome2MenuBarApplet::applicationMetadata(QObject *model, int row) const
+{
+    const auto *source = qobject_cast<QAbstractItemModel *>(model);
+    if (!source) {
+        return {};
+    }
+    const QModelIndex index = source->index(row, 0);
+    if (!index.isValid()) {
+        return {};
+    }
+
+    // Resolve the actual Kicker entry, never its translated display name.
+    // Named model roles avoid depending on private Kicker enum offsets.
+    const auto roles = source->roleNames();
+    const int idRole = roles.key(QByteArrayLiteral("favoriteId"), -1);
+    const int urlRole = roles.key(QByteArrayLiteral("url"), -1);
+    const QString id = idRole >= 0 ? source->data(index, idRole).toString() : QString();
+    KService::Ptr service;
+    if (!id.isEmpty()) {
+        service = KService::serviceByStorageId(id);
+    }
+    if (!service && urlRole >= 0) {
+        const QUrl url = source->data(index, urlRole).toUrl();
+        if (url.isLocalFile()) {
+            service = KService::serviceByDesktopPath(url.toLocalFile());
+        }
+    }
+    if (!service || !service->isApplication()) {
+        return {};
+    }
+
+    const QStringList categories = service->categories();
+    const bool system = categories.contains(QStringLiteral("System"));
+    const bool settings = categories.contains(QStringLiteral("Settings"));
+
+    // GNOME 2.26 settings.menu selected System AND Settings.
+    // Extend it with current registered categories for administrative
+    // utilities, including monitor/log tools and filesystem management.
+    // Generic System, Security, FileManager, TerminalEmulator and
+    // Documentation alone do not identify an administrative application.
+    const bool management = categories.contains(QStringLiteral("PackageManager"))
+        || categories.contains(QStringLiteral("HardwareSettings"))
+        || categories.contains(QStringLiteral("Printing"));
+    const bool diagnostics = categories.contains(QStringLiteral("Monitor"))
+        || categories.contains(QStringLiteral("Filesystem"));
+    const bool administration = (system && (settings || management || diagnostics))
+        || (settings && management);
+
+    return {
+        {QStringLiteral("id"), service->storageId()},
+        {QStringLiteral("administration"), administration},
+    };
 }
 
 void Gnome2MenuBarApplet::clearMenu(int topIndex)
