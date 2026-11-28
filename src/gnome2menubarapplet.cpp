@@ -30,6 +30,7 @@
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QResizeEvent>
 #include <QScreen>
 #include <QStandardPaths>
 #include <QStyle>
@@ -447,6 +448,8 @@ void Gnome2MenuBarApplet::restoreCurrentMenuActions()
 void Gnome2MenuBarApplet::onMenuAboutToHide()
 {
 
+    m_currentMenuWasConstrained = false;
+
     // Watch application-level pointer events only while our popup is open.
     if (auto *app = QCoreApplication::instance()) {
         app->removeEventFilter(this);
@@ -530,7 +533,9 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
 
     QTimer::singleShot(0, ctx, ungrabMouseHack);
 
-    const auto &geo = ctx->window()->screen()->availableVirtualGeometry();
+    // A popup belongs to one output, not the bounding rectangle of all
+    // monitors. The latter may include space outside the actual screen.
+    const QRect geo = ctx->window()->screen()->availableGeometry();
     QPoint pos = ctx->window()->mapToGlobal(ctx->mapToScene(QPointF()).toPoint());
 
     const Qt::Edges edges = edgeFromLocation(location());
@@ -543,21 +548,44 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
         pos.setY(pos.y() + ctx->height());
     }
 
-    // Apply the final size and position together for a visible popup, rather
-    // than issuing separate native resize and move requests.
-    const QSize targetSize = switchingVisibleMenu
-        ? incomingSize.expandedTo(m_currentMenu->minimumSize()).boundedTo(m_currentMenu->maximumSize()).expandedTo(QSize(1, 1))
-        : (m_currentMenu->adjustSize(), m_currentMenu->size());
-    pos = QPoint(qBound(geo.x(), pos.x(), qMax(geo.x(), geo.x() + geo.width() - targetSize.width())),
-                 qBound(geo.y(), pos.y(), qMax(geo.y(), geo.y() + geo.height() - targetSize.height())));
+    const QSize naturalSize = switchingVisibleMenu ? incomingSize : m_currentMenu->sizeHint();
+    const int desktopFrame = qMax(0, m_currentMenu->style()->pixelMetric(
+        QStyle::PM_MenuDesktopFrameWidth, nullptr, m_currentMenu));
+    const QRect bounds = geo.adjusted(desktopFrame, desktopFrame, -desktopFrame, -desktopFrame);
+    const bool oversized = naturalSize.height() > bounds.height()
+        || naturalSize.width() > bounds.width();
+    const bool nativePlacement = oversized || m_currentMenuWasConstrained;
+    const QPoint anchor(qBound(bounds.left(), pos.x(), qMax(bounds.left(), bounds.right())),
+                        qBound(bounds.top(), pos.y(), qMax(bounds.top(), bounds.bottom())));
 
-    if (m_currentMenu->isVisible()) {
+    if (m_currentMenu->isVisible() && !nativePlacement) {
+        // Keep the validated single geometry update for ordinary traversal.
+        const QSize targetSize = incomingSize.expandedTo(m_currentMenu->minimumSize())
+            .boundedTo(m_currentMenu->maximumSize()).expandedTo(QSize(1, 1));
+        pos = QPoint(qBound(bounds.left(), pos.x(), qMax(bounds.left(), bounds.right() - targetSize.width() + 1)),
+                     qBound(bounds.top(), pos.y(), qMax(bounds.top(), bounds.bottom() - targetSize.height() + 1)));
         m_currentMenu->setGeometry(QRect(pos, targetSize));
+        m_currentMenuWasConstrained = false;
     } else {
-        QCoreApplication::instance()->installEventFilter(this);
-        m_currentMenu->winId(); // create window handle, as Global Menu does
-        m_currentMenu->windowHandle()->setTransientParent(ctx->window());
-        m_currentMenu->popup(pos);
+        if (m_currentMenu->isVisible()) {
+            // QMenu caches action rectangles using minimumWidth() during
+            // the fixed-geometry transfer. Its resize handler recalculates
+            // these now-unconstrained rectangles without moving the window.
+            QResizeEvent layoutRefresh(m_currentMenu->size(), m_currentMenu->size());
+            QCoreApplication::sendEvent(m_currentMenu, &layoutRefresh);
+        } else {
+            QCoreApplication::instance()->installEventFilter(this);
+            m_currentMenu->winId();
+            m_currentMenu->windowHandle()->setTransientParent(ctx->window());
+        }
+
+        // QMenu::popup() sets the native scroll flags, resets the previous
+        // scroll offset and fits the contents to the screen. Merely clipping
+        // or resizing an oversized visible QMenu would not initialize its
+        // scrollers. The existing QWidget is reused, without calling hide().
+        m_currentMenu->popup(anchor);
+        m_currentMenuWasConstrained = oversized
+            || m_currentMenu->height() < naturalSize.height();
     }
 
     setCurrentIndex(idx);

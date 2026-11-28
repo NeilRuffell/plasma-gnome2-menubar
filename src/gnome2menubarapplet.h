@@ -106,6 +106,7 @@ private:
     bool m_showIcons = true;
     int m_menuIconSize = 0;
     int m_menuFontPercent = 100;
+    bool m_currentMenuWasConstrained = false;
 
     QPointer<QMenu> m_currentMenu;
     QPointer<QMenu> m_sourceMenu;

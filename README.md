@@ -43,6 +43,8 @@ Qt Widgets treats `&` in `QAction`/`QMenu` text as a mnemonic marker. KDE model 
 
 Open the widget's configuration to choose an Applications icon (theme icon name or local image through KDE's icon chooser), set its size independently, and select dropdown icon and font sizes. The default settings preserve the original native style metrics and system font. Dropdown font size is relative to the system menu font. HumanQt supports the optional per-menu icon-size metric directly; other application styles may use Qt's scoped icon-size hint, depending on their rendering implementation. All dropdowns and nested submenus remain native QMenus.
 
+Tall top-level menus use Qt's native popup positioning and scrolling on the panel's individual screen, including when traversing to or away from an oversized menu. Nested submenus continue to use Qt's own popup handling.
+
 ## Menu data
 
 - **Applications** — KDE Kicker `RootModel`.
