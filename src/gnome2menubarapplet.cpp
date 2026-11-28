@@ -16,14 +16,17 @@
 #include <Plasma/Plasma>
 
 #include <QAction>
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QEnterEvent>
 #include <QEvent>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeyEvent>
-#include <QLoggingCategory>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QQuickItem>
@@ -38,10 +41,30 @@
 #include <functional>
 #include <utility>
 
-Q_LOGGING_CATEGORY(menuSwitchLog, "org.local.plasma.gnome2menubar.switching", QtWarningMsg)
-
 namespace
 {
+// Explicit opt-in: create this user-owned file before starting Plasma.
+// Write directly rather than relying on journal formatting or Qt log rules.
+template<typename... Args>
+void traceSwitch(const Args &...args)
+{
+    const QString path = QDir::homePath() + QStringLiteral("/.cache/gnome2-menubar-switch.log");
+    if (!QFileInfo::exists(path)) {
+        return;
+    }
+    QString line;
+    {
+        QDebug stream(&line);
+        stream.noquote();
+        ((stream << args), ...);
+    }
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::ExistingOnly)) {
+        file.write((QDateTime::currentDateTime().toString(Qt::ISODateWithMs)
+                    + QLatin1Char(' ') + line + QLatin1Char('\n')).toUtf8());
+    }
+}
+
 struct PreferenceCategory {
     QString id;
     QString name;
@@ -105,13 +128,12 @@ bool preferenceLess(const QVariant &left, const QVariant &right)
 Gnome2MenuBarApplet::Gnome2MenuBarApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args)
     : Plasma::Applet(parent, data, args)
 {
+    traceSwitch("trace ready", "file diagnostics revision 2", "platform", QGuiApplication::platformName());
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *window) {
-        qCDebug(menuSwitchLog) << "focusWindowChanged" << window << "active heading" << m_currentIndex
-                              << "popup visible" << (m_currentMenu && m_currentMenu->isVisible());
+        traceSwitch("focusWindowChanged", window, "active heading", m_currentIndex, "popup visible", (m_currentMenu && m_currentMenu->isVisible()));
     });
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
-        qCDebug(menuSwitchLog) << "applicationStateChanged" << state << "active heading" << m_currentIndex
-                              << "popup visible" << (m_currentMenu && m_currentMenu->isVisible());
+        traceSwitch("applicationStateChanged", state, "active heading", m_currentIndex, "popup visible", (m_currentMenu && m_currentMenu->isVisible()));
     });
 
     // DBusMenuImporter creates a parentless root QMenu. Each top-level menu is
@@ -392,9 +414,7 @@ void Gnome2MenuBarApplet::restoreCurrentMenuActions()
 
 void Gnome2MenuBarApplet::onMenuAboutToHide()
 {
-    qCDebug(menuSwitchLog) << "aboutToHide" << "heading" << m_currentIndex
-                          << "focus" << QGuiApplication::focusWindow()
-                          << "application state" << QGuiApplication::applicationState();
+    traceSwitch("aboutToHide", "heading", m_currentIndex, "focus", QGuiApplication::focusWindow(), "application state", QGuiApplication::applicationState());
 
     // Watch application-level pointer events only while our popup is open.
     if (auto *app = QCoreApplication::instance()) {
@@ -425,9 +445,7 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
         return;
     }
 
-    qCDebug(menuSwitchLog) << "trigger" << m_currentIndex << "->" << idx
-                          << "popup visible" << (m_currentMenu && m_currentMenu->isVisible())
-                          << "focus" << QGuiApplication::focusWindow();
+    traceSwitch("trigger", m_currentIndex, "->", idx, "popup visible", (m_currentMenu && m_currentMenu->isVisible()), "focus", QGuiApplication::focusWindow());
 
     // Same mouse-ungrab workaround used by Plasma Global Menu.
     auto ungrabMouseHack = [ctx]() {
@@ -483,9 +501,7 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
     }
 
     setCurrentIndex(idx);
-    qCDebug(menuSwitchLog) << "trigger finished" << idx
-                          << "popup visible" << (m_currentMenu && m_currentMenu->isVisible())
-                          << "focus" << QGuiApplication::focusWindow();
+    traceSwitch("trigger finished", idx, "popup visible", (m_currentMenu && m_currentMenu->isVisible()), "focus", QGuiApplication::focusWindow());
 }
 
 bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
@@ -495,6 +511,13 @@ bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
     }
 
     auto *menu = qobject_cast<QMenu *>(watched);
+    if (event->type() == QEvent::MouseMove
+        && (menu == m_currentMenu.data() || watched == m_currentMenu->windowHandle()
+            || (m_buttonGrid && watched == m_buttonGrid->window()))) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        traceSwitch("mouse move", watched, "local", mouse->position(),
+                    "global", mouse->globalPosition(), "heading", m_currentIndex);
+    }
     if (menu == m_currentMenu.data() || watched == m_currentMenu->windowHandle()
         || (m_buttonGrid && watched == m_buttonGrid->window())) {
         switch (event->type()) {
@@ -506,8 +529,9 @@ bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
         case QEvent::Hide:
         case QEvent::Enter:
         case QEvent::Leave:
-            qCDebug(menuSwitchLog) << "popup/panel event" << event->type() << watched
-                                  << "heading" << m_currentIndex;
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+            traceSwitch("popup/panel event", event->type(), watched, "heading", m_currentIndex);
             break;
         default:
             break;
@@ -586,8 +610,7 @@ bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
             return false;
         }
 
-        qCDebug(menuSwitchLog) << "heading hit" << buttonIndex
-                              << "receiver" << watched << "event" << event->type();
+        traceSwitch("heading hit", buttonIndex, "receiver", watched, "event", event->type());
 
         // Use the same trigger as clicking a heading. Consume a successful
         // switch so the old popup does not process the same mouse event
