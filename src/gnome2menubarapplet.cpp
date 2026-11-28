@@ -496,7 +496,7 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
         || location() == Plasma::Types::RightEdge;
     const int panelThickness = horizontalPanel ? ctx->window()->height()
         : verticalPanel ? ctx->window()->width() : 0;
-    const int reservedEdge = qMax({0, workArea.left() - screenGeometry.left(),
+    const int reservedEdge = std::max({0, workArea.left() - screenGeometry.left(),
         workArea.top() - screenGeometry.top(), screenGeometry.right() - workArea.right(),
         screenGeometry.bottom() - workArea.bottom(), panelThickness});
     const int inset = qBound(0, reservedEdge + 1,
