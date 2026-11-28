@@ -24,7 +24,7 @@ The C++ backend follows `plasma-workspace/applets/appmenu/appmenuapplet.cpp` fro
 - switching headings returns the current actions to the previous source and transfers the next source's actions into the same visible menu;
 - **closing the popup does not remove/reinsert its actions inside `aboutToHide`**. As in Global Menu, `aboutToHide` only restores the source menu's `menuAction` relationship and clears the active index. This preserves Qt's native outside-click / mouse-replay lifecycle;
 - when another heading becomes active, the existing visible `QMenu` is **moved and repopulated**, not closed and replaced by a second popup;
-- the visible `QMenu` installs the same mouse-move event-filter bridge used by Global Menu, because the native menu owns the pointer grab while open;
+- while the native popup is open, an application event filter handles pointer movement from its QMenus (including submenus) and the panel window; hit-testing uses the actual heading bounds and the same native trigger as a click;
 - source menus stay populated while inactive, so hover switching performs no menu-tree construction in the activation path;
 - while a menu is open, the applet uses Plasma Global Menu's `NeedsAttentionStatus` host state;
 - the same mouse-ungrab workaround, transient-parent handling, screen-boundary clamping, `_breeze_menu_seamless_edges` property, and top-panel popup offset used by Global Menu are retained;

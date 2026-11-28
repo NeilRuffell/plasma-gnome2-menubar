@@ -17,6 +17,7 @@
 
 #include <QAction>
 #include <QDir>
+#include <QEnterEvent>
 #include <QEvent>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -117,6 +118,9 @@ Gnome2MenuBarApplet::Gnome2MenuBarApplet(QObject *parent, const KPluginMetaData 
 
 Gnome2MenuBarApplet::~Gnome2MenuBarApplet()
 {
+    if (auto *app = QCoreApplication::instance()) {
+        app->removeEventFilter(this);
+    }
     // Match Global Menu's hide lifecycle: reconnect the visible menuAction to
     // its source without mutating the action list during popup teardown.
     if (m_currentMenu && m_sourceMenu) {
@@ -376,6 +380,10 @@ void Gnome2MenuBarApplet::restoreCurrentMenuActions()
 
 void Gnome2MenuBarApplet::onMenuAboutToHide()
 {
+    // Watch application-level pointer events only while our popup is open.
+    if (auto *app = QCoreApplication::instance()) {
+        app->removeEventFilter(this);
+    }
     // Match Plasma 6.6.5 Global Menu literally: do not remove/reinsert actions
     // from the QMenu while Qt is processing the outside click that hides it.
     // Only restore the menuAction relationship and clear the active index.
@@ -448,7 +456,7 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
     if (m_currentMenu->isVisible()) {
         m_currentMenu->move(pos);
     } else {
-        m_currentMenu->installEventFilter(this);
+        QCoreApplication::instance()->installEventFilter(this);
         m_currentMenu->winId(); // create window handle, as Global Menu does
         m_currentMenu->windowHandle()->setTransientParent(ctx->window());
         m_currentMenu->popup(pos);
@@ -459,14 +467,15 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
 
 bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
 {
-    auto *menu = qobject_cast<QMenu *>(watched);
-    if (!menu) {
+    if (!validTopIndex(m_currentIndex) || !m_currentMenu || !m_currentMenu->isVisible()) {
         return false;
     }
 
-    // Same navigation bridge used by Plasma's Global Menu applet: QMenu owns
-    // the mouse grab, so panel-button hover is detected from QMenu mouse moves.
-    if (event->type() == QEvent::KeyPress) {
+    auto *menu = qobject_cast<QMenu *>(watched);
+
+    // Keep the root popup's native keyboard-navigation bridge. Submenus
+    // retain QMenu's own keyboard navigation.
+    if (event->type() == QEvent::KeyPress && menu == m_currentMenu.data()) {
         auto *e = static_cast<QKeyEvent *>(event);
         if (e->key() == Qt::Key_Left) {
             Q_EMIT requestActivateIndex(m_currentIndex - 1);
@@ -479,27 +488,68 @@ bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
             Q_EMIT requestActivateIndex(m_currentIndex + 1);
             return true;
         }
-    } else if (event->type() == QEvent::MouseMove) {
-        auto *e = static_cast<QMouseEvent *>(event);
+        return false;
+    }
 
-        if (!m_buttonGrid || !m_buttonGrid->window()) {
+    if (!m_buttonGrid || !m_buttonGrid->window()) {
+        return false;
+    }
+
+    const bool mouseMove = event->type() == QEvent::MouseMove;
+    const bool panelEnter = event->type() == QEvent::Enter && watched == m_buttonGrid->window();
+    if (!mouseMove && !panelEnter) {
+        return false;
+    }
+
+    // Native popups may route pointer events through the current QMenu,
+    // one of its child submenus, or the parent panel window. Use the
+    // window's local position when it is the receiver (especially Wayland).
+    QPointF panelPos;
+    if (watched == m_buttonGrid->window()) {
+        panelPos = panelEnter
+            ? static_cast<QEnterEvent *>(event)->position()
+            : static_cast<QMouseEvent *>(event)->position();
+    } else {
+        if (!menu) {
             return false;
         }
 
-        const QPointF windowLocalPos = m_buttonGrid->window()->mapFromGlobal(e->globalPosition());
-        const QPointF buttonGridLocalPos = m_buttonGrid->mapFromScene(windowLocalPos);
-        QQuickItem *item = m_buttonGrid->childAt(buttonGridLocalPos.x(), buttonGridLocalPos.y());
-        if (!item) {
+        bool ownedMenu = false;
+        for (QObject *owner = menu; owner; owner = owner->parent()) {
+            if (owner == m_menuRoot.data()) {
+                ownedMenu = true;
+                break;
+            }
+        }
+        if (!ownedMenu) {
             return false;
         }
 
+        panelPos = m_buttonGrid->window()->mapFromGlobal(
+            static_cast<QMouseEvent *>(event)->globalPosition());
+    }
+
+    // Search actual headings, not arbitrary childAt() results. This is
+    // independent of the style's background/content items and supports RTL
+    // and vertical panels using each heading's actual scene geometry.
+    for (QQuickItem *item : m_buttonGrid->childItems()) {
         bool ok = false;
         const int buttonIndex = item->property("buttonIndex").toInt(&ok);
-        if (!ok) {
+        if (!ok || !validTopIndex(buttonIndex) || !item->isVisible() || !item->isEnabled()) {
+            continue;
+        }
+        if (!item->contains(item->mapFromScene(panelPos))) {
+            continue;
+        }
+        if (buttonIndex == m_currentIndex) {
             return false;
         }
 
-        Q_EMIT requestActivateIndex(buttonIndex);
+        // Use the same trigger as clicking a heading. Consume a successful
+        // switch so the old popup does not process the same mouse event
+        // against the replacement action list.
+        trigger(item, buttonIndex);
+        return m_currentIndex == buttonIndex;
     }
 
     return false;
