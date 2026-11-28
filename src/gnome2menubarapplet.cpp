@@ -200,7 +200,9 @@ void Gnome2MenuBarApplet::applyMenuAppearance(QMenu *menu)
     // Native style implementations (including HumanQt) can honor this
     // per-menu metric directly. A zero value restores their normal size.
     const bool iconSizeChanged = menu->property("menuIconSize").toInt() != m_menuIconSize;
+    const bool desktopFrameChanged = menu->property("menuDesktopFrameWidth").toInt() != m_menuDesktopFrameWidth;
     menu->setProperty("menuIconSize", m_menuIconSize);
+    menu->setProperty("menuDesktopFrameWidth", m_menuDesktopFrameWidth);
 
     if (m_menuFontPercent == 100) {
         menu->setFont(QFont());
@@ -215,7 +217,7 @@ void Gnome2MenuBarApplet::applyMenuAppearance(QMenu *menu)
         menu->setFont(font);
     }
 
-    if (iconSizeChanged) {
+    if (iconSizeChanged || desktopFrameChanged) {
         // QMenu caches item geometry; notify it that the style metrics changed.
         QEvent change(QEvent::StyleChange);
         QCoreApplication::sendEvent(menu, &change);
@@ -480,6 +482,36 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
     }
 
 
+    // KDE's platform theme allows Qt menus to use the full screen, but
+    // the compositor can constrain them to the work area. Reserve a
+    // symmetric safety inset so native QMenu scrolling is initialized
+    // before a tall submenu is placed. Qt exposes one desktop-frame
+    // metric for both axes, so use the largest reserved edge.
+    const QScreen *panelScreen = ctx->window()->screen();
+    const QRect screenGeometry = panelScreen->geometry();
+    const QRect workArea = panelScreen->availableGeometry();
+    const bool horizontalPanel = location() == Plasma::Types::TopEdge
+        || location() == Plasma::Types::BottomEdge;
+    const bool verticalPanel = location() == Plasma::Types::LeftEdge
+        || location() == Plasma::Types::RightEdge;
+    const int panelThickness = horizontalPanel ? ctx->window()->height()
+        : verticalPanel ? ctx->window()->width() : 0;
+    const int reservedEdge = qMax({0, workArea.left() - screenGeometry.left(),
+        workArea.top() - screenGeometry.top(), screenGeometry.right() - workArea.right(),
+        screenGeometry.bottom() - workArea.bottom(), panelThickness});
+    const int inset = qBound(0, reservedEdge + 1,
+        qMax(0, (qMin(screenGeometry.width(), screenGeometry.height()) - 1) / 4));
+
+    if (m_menuDesktopFrameWidth != inset) {
+        m_menuDesktopFrameWidth = inset;
+        applyMenuAppearance(m_menuRoot);
+        for (QMenu *menu : m_menuRoot->findChildren<QMenu *>()) {
+            if (!menu->isVisible()) {
+                applyMenuAppearance(menu);
+            }
+        }
+    }
+
     // Same mouse-ungrab workaround used by Plasma Global Menu.
     auto ungrabMouseHack = [ctx]() {
         if (ctx && ctx->window() && ctx->window()->mouseGrabberItem()) {
@@ -535,7 +567,7 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
 
     // A popup belongs to one output, not the bounding rectangle of all
     // monitors. The latter may include space outside the actual screen.
-    const QRect geo = ctx->window()->screen()->availableGeometry();
+    const QRect geo = workArea;
     QPoint pos = ctx->window()->mapToGlobal(ctx->mapToScene(QPointF()).toPoint());
 
     const Qt::Edges edges = edgeFromLocation(location());
@@ -551,7 +583,10 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
     const QSize naturalSize = switchingVisibleMenu ? incomingSize : m_currentMenu->sizeHint();
     const int desktopFrame = qMax(0, m_currentMenu->style()->pixelMetric(
         QStyle::PM_MenuDesktopFrameWidth, nullptr, m_currentMenu));
-    const QRect bounds = geo.adjusted(desktopFrame, desktopFrame, -desktopFrame, -desktopFrame);
+    // The style's desktop frame already reserves panel space against the
+    // full screen. Do not subtract the same space again from the work area.
+    const QRect bounds = geo.intersected(screenGeometry.adjusted(
+        desktopFrame, desktopFrame, -desktopFrame, -desktopFrame));
     const bool oversized = naturalSize.height() > bounds.height()
         || naturalSize.width() > bounds.width();
     const bool nativePlacement = oversized || m_currentMenuWasConstrained;
