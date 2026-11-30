@@ -39,6 +39,10 @@ There is no `PC3.Menu`, Qt Quick `MenuBar`, custom hover timer, or alternate pop
 
 Qt Widgets treats `&` in `QAction`/`QMenu` text as a mnemonic marker. KDE model labels are display strings, so literal ampersands are escaped when crossing into the native menu layer; labels such as `Input & Output`, `Appearance & Style`, and `Mouse & Touchpad` therefore display unchanged.
 
+### Editing applications
+
+Right-click the menubar and select **Edit Applications Menu…** to open KDE's native KMenuEdit using the same Kicker process runner as Kickoff. The action respects Plasma's system immutability policy. Saved menu changes use the existing live application-model refresh. KMenuEdit must be installed for editing.
+
 ### Appearance configuration
 
 Open the widget's configuration to choose an Applications icon (theme icon name or local image through KDE's icon chooser), set its size independently, and select dropdown icon and font sizes. The default settings preserve the original native style metrics and system font. Dropdown font size is relative to the system menu font. HumanQt supports the optional per-menu icon-size metric directly; other application styles may use Qt's scoped icon-size hint, depending on their rendering implementation. All dropdowns and nested submenus remain native QMenus.
