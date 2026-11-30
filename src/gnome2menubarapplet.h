@@ -23,6 +23,7 @@ class QAction;
 class QIcon;
 class QMenu;
 class QQuickItem;
+class KHelpMenu;
 
 class Gnome2MenuBarApplet : public Plasma::Applet
 {
@@ -67,6 +68,9 @@ public:
     // desktop files plus KPluginMetaData plugin discovery. No helper process is
     // used and no distro-specific Qt plugin path is hard-coded.
     Q_INVOKABLE QVariantList preferenceTree() const;
+    Q_INVOKABLE bool hasAboutSystem() const;
+    Q_INVOKABLE bool canShowAboutKde() const;
+    Q_INVOKABLE void showAboutKde();
 
 Q_SIGNALS:
     void currentIndexChanged();
@@ -101,6 +105,7 @@ private:
     // Global Menu's top-level source menus are submenus of one root QMenu.
     // Mirroring that hierarchy gives the persistent visible menu the same
     // QWidget parent/ownership relationship as Plasma's implementation.
+    KHelpMenu *m_helpMenu = nullptr;
     QPointer<QMenu> m_menuRoot;
     std::array<MenuState, 3> m_menus;
     int m_currentIndex = -1;

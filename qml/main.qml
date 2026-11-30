@@ -102,6 +102,9 @@ PlasmoidItem {
                 if (metadata.id === "org.local.kdecontrolcenter.desktop" && !shortcuts.controlCenter) {
                     shortcuts.controlCenter = item
                 }
+                if (metadata.id === "org.kde.khelpcenter.desktop" && !shortcuts.helpCenter) {
+                    shortcuts.helpCenter = item
+                }
                 if (metadata.administration === true && metadata.id) {
                     const key = String(metadata.id)
                     if (!seen[key]) {
@@ -126,10 +129,10 @@ PlasmoidItem {
 
     function applicationTrees() {
         const administration = []
-        const shortcuts = { controlCenter: null }
+        const shortcuts = { controlCenter: null, helpCenter: null }
         const applications = collectApplications(applicationsModel, administration, Object.create(null), shortcuts, 0)
         administration.sort((a, b) => String(a.text).localeCompare(String(b.text)))
-        return { applications: applications, administration: administration, controlCenter: shortcuts.controlCenter }
+        return { applications: applications, administration: administration, controlCenter: shortcuts.controlCenter, helpCenter: shortcuts.helpCenter }
     }
 
     function appendApplicationNodes(topIndex, parentHandle, nodes) {
@@ -250,7 +253,7 @@ PlasmoidItem {
         placesDirty = false
     }
 
-    function rebuildSystem(administrationNodes, controlCenter) {
+    function rebuildSystem(administrationNodes, controlCenter, helpCenter) {
         const topIndex = 2
         Plasmoid.clearMenu(topIndex)
 
@@ -258,7 +261,7 @@ PlasmoidItem {
             topIndex,
             0,
             qMenuText(i18n("Preferences")),
-            "preferences-system"
+            "preferences-desktop"
         )
         appendPreferenceNodes(topIndex, preferencesHandle, kcmEntries, 0)
 
@@ -266,7 +269,7 @@ PlasmoidItem {
             topIndex,
             0,
             qMenuText(i18n("Administration")),
-            "preferences-system-administration"
+            "applications-system"
         )
         if (administrationNodes.length > 0) {
             appendApplicationNodes(topIndex, administrationHandle, administrationNodes)
@@ -277,6 +280,20 @@ PlasmoidItem {
         if (controlCenter) {
             Plasmoid.addModelAction(topIndex, 0, qMenuText(controlCenter.text), controlCenter.icon,
                                     controlCenter.model, controlCenter.row, true)
+        }
+
+        Plasmoid.addSeparator(topIndex, 0)
+        if (helpCenter) {
+            Plasmoid.addModelAction(topIndex, 0, qMenuText(i18n("Help and Support")), "help-browser",
+                                    helpCenter.model, helpCenter.row, true)
+        } else {
+            Plasmoid.addAction(topIndex, 0, qMenuText(i18n("Help and Support")), "help-browser", "help:online", true)
+        }
+        if (Plasmoid.canShowAboutKde()) {
+            Plasmoid.addAction(topIndex, 0, qMenuText(i18n("About KDE")), "kde", "about:kde", true)
+        }
+        if (Plasmoid.hasAboutSystem()) {
+            Plasmoid.addAction(topIndex, 0, qMenuText(i18n("About this System")), "computer", "kcm:kcm_about-distro", true)
         }
 
         if (Plasmoid.configuration.showSessionActions && systemActionsModel.count > 0) {
@@ -305,7 +322,7 @@ PlasmoidItem {
             rebuildPlaces()
         }
         if (updateSystem) {
-            rebuildSystem(trees.administration, trees.controlCenter)
+            rebuildSystem(trees.administration, trees.controlCenter, trees.helpCenter)
         }
     }
 
@@ -324,6 +341,20 @@ PlasmoidItem {
         systemDirty = true
         Qt.callLater(root.refreshDirtyMenus)
     }
+
+    // Match Plasma's native Kickoff/Kicker context action and launcher.
+    Kicker.ProcessRunner {
+        id: processRunner
+    }
+
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: i18nc("@action:inmenu launches kmenuedit", "Edit Applications Menu…")
+            icon.name: "kmenuedit"
+            visible: Plasmoid.immutability !== PlasmaCore.Types.SystemImmutable
+            onTriggered: processRunner.runMenuEditor()
+        }
+    ]
 
     Kicker.RootModel {
         id: applicationsModel
@@ -389,6 +420,11 @@ PlasmoidItem {
         function onActionTriggered(actionId) {
             if (actionId.indexOf("kcm:") === 0) {
                 KCMUtils.KCMLauncher.open([actionId.substring(4)])
+            } else if (actionId === "help:online") {
+                Qt.openUrlExternally("https://userbase.kde.org/")
+            } else if (actionId === "about:kde") {
+                // Let the native menu finish dismissing before opening the dialog.
+                Qt.callLater(() => Plasmoid.showAboutKde())
             }
         }
     }
