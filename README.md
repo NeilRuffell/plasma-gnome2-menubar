@@ -52,6 +52,7 @@ Tall top-level menus use Qt's native popup positioning and scrolling on the pane
 - **Recent Documents** — KDE Kicker `RecentUsageModel`; visible filenames come from the model's `Qt.DisplayRole`.
 - **Preferences** — discovered in-process with KDE `KPluginMetaData`, KConfig, `KAuthorized`, runtime-platform/form-factor filtering, and the installed System Settings category metadata. Visible module labels come from KDE metadata display names; raw KCM plugin IDs are never shown as labels.
 - **Administration** — a sorted, deduplicated partition of the live Kicker application hierarchy using KService desktop-entry categories. The original [GNOME 2.26 settings.menu](https://github.com/GNOME/gnome-menus/blob/GNOME_MENUS_2_26_0/layout/settings.menu) rule (`System` and `Settings`) is extended with registered `Monitor`, `Filesystem`, `PackageManager`, `HardwareSettings` and `Printing` categories in the appropriate System/Settings context. Entries whose metadata cannot establish an administrative role remain in Applications. No application-name matching or manually maintained application list is used.
+- **Help and information** — Help and Support opens KHelpCenter from the installed application model when available, otherwise KDE UserBase in the browser. About KDE uses the standard KDE XmlGui dialog, and About this System opens the installed, authorized `kcm_about-distro` module. These entries are separate from optional session actions.
 - **Session actions** — KDE Kicker `SystemModel`. Enabled by default; disable **Show session and power actions in System menu** in the widget's Appearance configuration when using a separate session applet. Preferences, Administration and Control Center are unaffected.
 
 KCMs are launched with KDE Frameworks' `org.kde.kcmutils.KCMLauncher` API.
@@ -64,7 +65,7 @@ Fedora provides the required Plasma and KDE development packages directly:
 
 ```bash
 sudo dnf install cmake ninja-build gcc-c++ extra-cmake-modules \
-    libplasma-devel kf6-kconfig-devel kf6-kcoreaddons-devel kf6-kservice-devel
+    libplasma-devel kf6-kconfig-devel kf6-kcoreaddons-devel kf6-kservice-devel kf6-kxmlgui-devel
 ```
 
 `libplasma-devel` pulls the required Qt 6 base/declarative development dependencies.
