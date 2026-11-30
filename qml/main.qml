@@ -279,11 +279,12 @@ PlasmoidItem {
                                     controlCenter.model, controlCenter.row, true)
         }
 
-        Plasmoid.addSeparator(topIndex, 0)
-
-        for (let row = 0; row < systemActionsModel.count; ++row) {
-            const text = systemActionsModel.labelForRow(row)
-            Plasmoid.addModelAction(topIndex, 0, qMenuText(text), modelIcon(systemActionsModel, row), systemActionsModel, row, true)
+        if (Plasmoid.configuration.showSessionActions && systemActionsModel.count > 0) {
+            Plasmoid.addSeparator(topIndex, 0)
+            for (let row = 0; row < systemActionsModel.count; ++row) {
+                const text = systemActionsModel.labelForRow(row)
+                Plasmoid.addModelAction(topIndex, 0, qMenuText(text), modelIcon(systemActionsModel, row), systemActionsModel, row, true)
+            }
         }
 
         systemDirty = false
@@ -394,6 +395,10 @@ PlasmoidItem {
 
     Connections {
         target: Plasmoid.configuration
+
+        function onShowSessionActionsChanged() {
+            root.markSystemDirty()
+        }
 
         function onMenuIconSizeChanged() {
             root.updateMenuAppearance()

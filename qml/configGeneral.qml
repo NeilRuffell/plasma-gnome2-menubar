@@ -8,6 +8,7 @@ Kirigami.FormLayout {
     id: root
 
     property alias cfg_showIcons: showIcons.checked
+    property alias cfg_showSessionActions: showSessionActions.checked
     property alias cfg_showDistributionIcon: showDistributionIcon.checked
     property alias cfg_distributionIcon: iconName.text
     property int cfg_distributionIconSize: 0
@@ -78,6 +79,11 @@ Kirigami.FormLayout {
         valueRole: "value"
         currentIndex: root.indexForValue(root.iconSizes, root.cfg_distributionIconSize)
         onActivated: root.cfg_distributionIconSize = currentValue
+    }
+
+    QQC2.CheckBox {
+        id: showSessionActions
+        text: i18n("Show session and power actions in System menu")
     }
 
     QQC2.CheckBox {
