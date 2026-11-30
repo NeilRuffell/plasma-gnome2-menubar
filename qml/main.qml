@@ -342,6 +342,20 @@ PlasmoidItem {
         Qt.callLater(root.refreshDirtyMenus)
     }
 
+    // Match Plasma's native Kickoff/Kicker context action and launcher.
+    Kicker.ProcessRunner {
+        id: processRunner
+    }
+
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: i18nc("@action:inmenu launches kmenuedit", "Edit Applications Menu…")
+            icon.name: "kmenuedit"
+            visible: Plasmoid.immutability !== PlasmaCore.Types.SystemImmutable
+            onTriggered: processRunner.runMenuEditor()
+        }
+    ]
+
     Kicker.RootModel {
         id: applicationsModel
 
