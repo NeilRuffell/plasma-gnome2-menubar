@@ -52,7 +52,7 @@ Tall top-level menus use Qt's native popup positioning and scrolling on the pane
 - **Recent Documents** — KDE Kicker `RecentUsageModel`; visible filenames come from the model's `Qt.DisplayRole`.
 - **Preferences** — discovered in-process with KDE `KPluginMetaData`, KConfig, `KAuthorized`, runtime-platform/form-factor filtering, and the installed System Settings category metadata. Visible module labels come from KDE metadata display names; raw KCM plugin IDs are never shown as labels.
 - **Administration** — a sorted, deduplicated partition of the live Kicker application hierarchy using KService desktop-entry categories. The original [GNOME 2.26 settings.menu](https://github.com/GNOME/gnome-menus/blob/GNOME_MENUS_2_26_0/layout/settings.menu) rule (`System` and `Settings`) is extended with registered `Monitor`, `Filesystem`, `PackageManager`, `HardwareSettings` and `Printing` categories in the appropriate System/Settings context. Entries whose metadata cannot establish an administrative role remain in Applications. No application-name matching or manually maintained application list is used.
-- **Session actions** — KDE Kicker `SystemModel`.
+- **Session actions** — KDE Kicker `SystemModel`. Enabled by default; disable **Show session and power actions in System menu** in the widget's Appearance configuration when using a separate session applet. Preferences, Administration and Control Center are unaffected.
 
 KCMs are launched with KDE Frameworks' `org.kde.kcmutils.KCMLauncher` API.
 
