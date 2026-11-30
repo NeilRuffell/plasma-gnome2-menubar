@@ -74,7 +74,7 @@ PlasmoidItem {
     // Partition one snapshot of Kicker's live hierarchy. Administrative
     // entries are moved, not copied; original model/row pairs still launch
     // through Kicker. Deduplicate Administration by desktop storage ID.
-    function collectApplications(sourceModel, administration, seen, depth) {
+    function collectApplications(sourceModel, administration, seen, shortcuts, depth) {
         const nodes = []
         if (!sourceModel || depth > 8) {
             return nodes
@@ -88,7 +88,7 @@ PlasmoidItem {
             let node = null
 
             if (childModel) {
-                const children = collectApplications(childModel, administration, seen, depth + 1)
+                const children = collectApplications(childModel, administration, seen, shortcuts, depth + 1)
                 if (children.length > 0) {
                     node = { kind: "group", text: text, icon: iconValue, children: children }
                 }
@@ -98,6 +98,10 @@ PlasmoidItem {
                 const metadata = Plasmoid.applicationMetadata(sourceModel, row)
                 const item = { kind: "application", text: text, icon: iconValue,
                                model: sourceModel, row: row }
+                // Identify our optional application by desktop ID, not its translated name.
+                if (metadata.id === "org.local.kdecontrolcenter.desktop" && !shortcuts.controlCenter) {
+                    shortcuts.controlCenter = item
+                }
                 if (metadata.administration === true && metadata.id) {
                     const key = String(metadata.id)
                     if (!seen[key]) {
@@ -122,9 +126,10 @@ PlasmoidItem {
 
     function applicationTrees() {
         const administration = []
-        const applications = collectApplications(applicationsModel, administration, Object.create(null), 0)
+        const shortcuts = { controlCenter: null }
+        const applications = collectApplications(applicationsModel, administration, Object.create(null), shortcuts, 0)
         administration.sort((a, b) => String(a.text).localeCompare(String(b.text)))
-        return { applications: applications, administration: administration }
+        return { applications: applications, administration: administration, controlCenter: shortcuts.controlCenter }
     }
 
     function appendApplicationNodes(topIndex, parentHandle, nodes) {
@@ -245,7 +250,7 @@ PlasmoidItem {
         placesDirty = false
     }
 
-    function rebuildSystem(administrationNodes) {
+    function rebuildSystem(administrationNodes, controlCenter) {
         const topIndex = 2
         Plasmoid.clearMenu(topIndex)
 
@@ -267,6 +272,11 @@ PlasmoidItem {
             appendApplicationNodes(topIndex, administrationHandle, administrationNodes)
         } else {
             Plasmoid.addAction(topIndex, administrationHandle, qMenuText(i18n("No Administrative Tools")), "", "", false)
+        }
+
+        if (controlCenter) {
+            Plasmoid.addModelAction(topIndex, 0, qMenuText(controlCenter.text), controlCenter.icon,
+                                    controlCenter.model, controlCenter.row, true)
         }
 
         Plasmoid.addSeparator(topIndex, 0)
@@ -294,7 +304,7 @@ PlasmoidItem {
             rebuildPlaces()
         }
         if (updateSystem) {
-            rebuildSystem(trees.administration)
+            rebuildSystem(trees.administration, trees.controlCenter)
         }
     }
 
