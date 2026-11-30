@@ -377,7 +377,7 @@ PlasmoidItem {
 
         function onActionTriggered(actionId) {
             if (actionId.indexOf("kcm:") === 0) {
-                KCMUtils.KCMLauncher.openSystemSettings(actionId.substring(4))
+                KCMUtils.KCMLauncher.open([actionId.substring(4)])
             }
         }
     }
