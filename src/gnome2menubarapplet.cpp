@@ -11,6 +11,7 @@
 #include <KAuthorized>
 #include <KConfigGroup>
 #include <KDesktopFile>
+#include <KHelpMenu>
 #include <KPluginMetaData>
 #include <KRuntimePlatform>
 #include <KService>
@@ -786,6 +787,35 @@ bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
     }
 
     return false;
+}
+
+bool Gnome2MenuBarApplet::hasAboutSystem() const
+{
+    if (!KAuthorized::authorizeControlModule(QStringLiteral("kcm_about-distro"))) {
+        return false;
+    }
+    const auto filter = [](const KPluginMetaData &metadata) {
+        return metadata.isValid() && !metadata.isHidden()
+            && metadata.pluginId() == QLatin1String("kcm_about-distro");
+    };
+    return !KPluginMetaData::findPlugins(QStringLiteral("plasma/kcms"), filter).isEmpty()
+        || !KPluginMetaData::findPlugins(QStringLiteral("plasma/kcms/systemsettings"), filter).isEmpty()
+        || !KPluginMetaData::findPlugins(QStringLiteral("plasma/kcms/kinfocenter"), filter).isEmpty();
+}
+
+bool Gnome2MenuBarApplet::canShowAboutKde() const
+{
+    return KAuthorized::authorizeAction(QStringLiteral("help_about_kde"));
+}
+
+void Gnome2MenuBarApplet::showAboutKde()
+{
+    if (!canShowAboutKde()) return;
+    if (!m_helpMenu) {
+        m_helpMenu = new KHelpMenu;
+        m_helpMenu->setParent(this);
+    }
+    m_helpMenu->aboutKDE();
 }
 
 QVariantList Gnome2MenuBarApplet::preferenceTree() const
