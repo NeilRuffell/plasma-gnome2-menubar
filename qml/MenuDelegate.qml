@@ -58,7 +58,12 @@ AbstractButton {
     Kirigami.Theme.inherit: false
     Kirigami.Theme.colorSet: Kirigami.Theme.Window
     Kirigami.Theme.textColor: enabled ? applicationPalette.windowText : disabledPalette.windowText
-    Kirigami.Theme.backgroundColor: applicationPalette.window
+    // Keep the native CE_MenuBarItem painter, but make its idle palette
+    // background transparent so the Plasma panel shows through. Preserve
+    // the original RGB values and the full palette for interactive states.
+    Kirigami.Theme.backgroundColor: controlRoot.menuState === MenuDelegate.State.Rest
+        ? Qt.rgba(applicationPalette.window.r, applicationPalette.window.g, applicationPalette.window.b, 0)
+        : applicationPalette.window
     Kirigami.Theme.highlightColor: applicationPalette.highlight
     Kirigami.Theme.highlightedTextColor: applicationPalette.highlightedText
     Kirigami.Theme.disabledTextColor: disabledPalette.windowText
