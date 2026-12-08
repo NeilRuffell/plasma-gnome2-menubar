@@ -45,7 +45,6 @@ AbstractButton {
     // The Plasma shell's Kirigami theme can have a different palette from
     // Qt Widgets. Supply the application palette's menu-relevant roles to
     // the desktop-style bridge without changing the panel's own theme.
-    // Resting labels use the surrounding panel's palette instead.
     SystemPalette {
         id: applicationPalette
         colorGroup: SystemPalette.Active
@@ -63,11 +62,6 @@ AbstractButton {
     Kirigami.Theme.highlightColor: applicationPalette.highlight
     Kirigami.Theme.highlightedTextColor: applicationPalette.highlightedText
     Kirigami.Theme.disabledTextColor: disabledPalette.windowText
-
-    // The delegate's palette is intentionally isolated for native interaction
-    // painting. Read the panel colours from its containing GridLayout.
-    readonly property color panelTextColor: enabled
-        ? parent.Kirigami.Theme.textColor : parent.Kirigami.Theme.disabledTextColor
 
     // Use the font and CT_MenuBarItem size hint supplied by the active
     // application style, not Plasma's menubar SVG margins.
@@ -114,9 +108,6 @@ AbstractButton {
         id: nativeItem
         control: controlRoot
         elementType: "menubaritem"
-        // Some application styles fill CE_MenuBarItem even at rest. Never
-        // composite that opaque fill over the Plasma panel in the idle state.
-        visible: controlRoot.menuState !== MenuDelegate.State.Rest
         text: controlRoot.iconTextPrefix + controlRoot.Kirigami.MnemonicData.mnemonicLabel
         hints: ({ "showUnderlined": controlRoot.Kirigami.MnemonicData.active })
         active: true
@@ -131,27 +122,13 @@ AbstractButton {
             controlRoot.distributionIconSpace > 0 ? controlRoot.distributionIconSize : 0))
     }
 
-    // Resting text is drawn without a background, using the same native font
-    // and reserved icon slot. Hover and pressed headings remain native.
+    // The native StyleItem paints the entire heading and its text. This
+    // overlay adds only the optional distribution icon, never a second label.
     contentItem: Item {
-        Text {
-            anchors.fill: parent
-            visible: controlRoot.menuState === MenuDelegate.State.Rest
-            text: controlRoot.iconTextPrefix + controlRoot.Kirigami.MnemonicData.richTextLabel
-            textFormat: Text.StyledText
-            font: nativeItem.font
-            color: controlRoot.panelTextColor
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            renderType: Text.NativeRendering
-        }
-
         Kirigami.Icon {
             id: menuIcon
             visible: controlRoot.leadingIcon.length > 0
             source: controlRoot.leadingIcon
-            color: controlRoot.menuState === MenuDelegate.State.Rest
-                ? controlRoot.panelTextColor : controlRoot.Kirigami.Theme.textColor
             width: controlRoot.distributionIconSize
             height: width
             anchors.verticalCenter: parent.verticalCenter
