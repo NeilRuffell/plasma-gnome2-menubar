@@ -108,6 +108,9 @@ AbstractButton {
         id: nativeItem
         control: controlRoot
         elementType: "menubaritem"
+        // Opt-in for native styles that support a panel-owned idle background.
+        // KDE forwards this StyleItem as QStyleOption::styleObject.
+        readonly property bool plasmaPanelOwnsMenuBarBackground: true
         text: controlRoot.iconTextPrefix + controlRoot.Kirigami.MnemonicData.mnemonicLabel
         hints: ({ "showUnderlined": controlRoot.Kirigami.MnemonicData.active })
         active: true
