@@ -145,7 +145,7 @@ PlasmoidItem {
             } else if (node.kind === "separator") {
                 Plasmoid.addSeparator(topIndex, parentHandle)
             } else {
-                Plasmoid.addModelAction(topIndex, parentHandle, qMenuText(node.text), node.icon, node.model, node.row, true)
+                Plasmoid.addModelAction(topIndex, parentHandle, qMenuText(node.text), node.icon, node.model, node.row, true, true)
             }
         }
     }
@@ -279,13 +279,13 @@ PlasmoidItem {
 
         if (controlCenter) {
             Plasmoid.addModelAction(topIndex, 0, qMenuText(controlCenter.text), controlCenter.icon,
-                                    controlCenter.model, controlCenter.row, true)
+                                    controlCenter.model, controlCenter.row, true, true)
         }
 
         Plasmoid.addSeparator(topIndex, 0)
         if (helpCenter) {
             Plasmoid.addModelAction(topIndex, 0, qMenuText(i18n("Help and Support")), "help-browser",
-                                    helpCenter.model, helpCenter.row, true)
+                                    helpCenter.model, helpCenter.row, true, true)
         } else {
             Plasmoid.addAction(topIndex, 0, qMenuText(i18n("Help and Support")), "help-browser", "help:online", true)
         }
