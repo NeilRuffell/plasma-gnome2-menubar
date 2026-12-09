@@ -214,7 +214,8 @@ PlasmoidItem {
                 computerModel.data(index, Qt.DecorationRole),
                 computerModel,
                 row,
-                true
+                true,
+                false
             )
             addedPlaces += 1
         }
@@ -245,7 +246,8 @@ PlasmoidItem {
                     modelIcon(recentDocumentsModel, row),
                     recentDocumentsModel,
                     row,
-                    true
+                    true,
+                    false
                 )
             }
         }
@@ -300,7 +302,7 @@ PlasmoidItem {
             Plasmoid.addSeparator(topIndex, 0)
             for (let row = 0; row < systemActionsModel.count; ++row) {
                 const text = systemActionsModel.labelForRow(row)
-                Plasmoid.addModelAction(topIndex, 0, qMenuText(text), modelIcon(systemActionsModel, row), systemActionsModel, row, true)
+                Plasmoid.addModelAction(topIndex, 0, qMenuText(text), modelIcon(systemActionsModel, row), systemActionsModel, row, true, false)
             }
         }
 
