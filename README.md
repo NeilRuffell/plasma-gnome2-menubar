@@ -39,6 +39,33 @@ There is no `PC3.Menu`, Qt Quick `MenuBar`, custom hover timer, or alternate pop
 
 Qt Widgets treats `&` in `QAction`/`QMenu` text as a mnemonic marker. KDE model labels are display strings, so literal ampersands are escaped when crossing into the native menu layer; labels such as `Input & Output`, `Appearance & Style`, and `Mouse & Touchpad` therefore display unchanged.
 
+### Drag and drop applications
+
+Application entries in Applications and System → Administration, plus installed
+Control Center and Help Center shortcuts, support native Qt drag-and-drop. The
+drag begins after Qt's configured movement threshold and carries the original
+Kicker application URL as `text/uri-list`, with the same copy/link actions
+as Plasma Kickoff. The destination (desktop, panel or task manager) controls
+what launcher or file operation is created. No installed desktop file is moved.
+
+The popup stays alive during the drag to preserve the Wayland origin surface,
+and is dismissed when the drag finishes. Categories, Places, recent documents,
+KCMs and session actions are not draggable.
+
+Manual regression checklist (run in a Plasma session):
+
+- Drag Dolphin from Applications to the desktop, an empty panel area, and the
+  Icons-only Task Manager; verify that each destination behaves as it does with
+  the native Kickoff launcher and that the resulting launcher opens Dolphin.
+- Repeat from System → Administration with an installed application.
+- Cancel a drag with Escape, or release over an invalid target; the application
+  must not launch, and the menu must remain usable when reopened.
+- Verify ordinary clicks, nested submenu hover, top-heading switching,
+  keyboard navigation, hidden menu icons, and non-draggable menu entries.
+- Check both Wayland and X11 where available, and both Folder View and Desktop
+  containment layouts. Drop-target support and any confirmation dialogs are
+  governed by the Plasma containment, not this applet.
+
 ### Editing applications
 
 Right-click the menubar and select **Edit Applications Menu…** to open KDE's native KMenuEdit using the same Kicker process runner as Kickoff. The action respects Plasma's system immutability policy. Saved menu changes use the existing live application-model refresh. KMenuEdit must be installed for editing.
