@@ -16,6 +16,7 @@
 
 #include <QHash>
 #include <QPointer>
+#include <QPoint>
 #include <QVariant>
 #include <array>
 
@@ -61,7 +62,8 @@ public:
                                     const QVariant &icon,
                                     QObject *model,
                                     int row,
-                                    bool enabled = true);
+                                    bool enabled = true,
+                                    bool draggableApplication = false);
     Q_INVOKABLE void addSeparator(int topIndex, int parentHandle);
 
     // Returns the installed System Settings hierarchy using KDE's own category
@@ -101,6 +103,7 @@ private:
     void onMenuAboutToHide();
     void restoreCurrentMenuActions();
     void applyMenuAppearance(QMenu *menu);
+    void startApplicationDrag(QAction *action);
 
     // Global Menu's top-level source menus are submenus of one root QMenu.
     // Mirroring that hierarchy gives the persistent visible menu the same
@@ -114,6 +117,10 @@ private:
     int m_menuFontPercent = 100;
     int m_menuDesktopFrameWidth = 0;
     bool m_currentMenuWasConstrained = false;
+
+    QPointer<QAction> m_dragAction;
+    QPoint m_dragStartPosition;
+    bool m_dragInProgress = false;
 
     QPointer<QMenu> m_currentMenu;
     QPointer<QMenu> m_sourceMenu;
