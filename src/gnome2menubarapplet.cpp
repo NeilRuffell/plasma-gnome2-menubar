@@ -22,6 +22,7 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
+#include <QDrag>
 #include <QEnterEvent>
 #include <QEvent>
 #include <QFileInfo>
@@ -30,6 +31,7 @@
 #include <QIcon>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -445,7 +447,8 @@ void Gnome2MenuBarApplet::addModelAction(int topIndex,
                                          const QVariant &icon,
                                          QObject *model,
                                          int row,
-                                         bool enabled)
+                                         bool enabled,
+                                         bool draggableApplication)
 {
     QMenu *parentMenu = menuForHandle(topIndex, parentHandle);
     if (!parentMenu || !model) {
@@ -461,6 +464,29 @@ void Gnome2MenuBarApplet::addModelAction(int topIndex,
     }
 
     action->setEnabled(enabled);
+
+    // Use Kicker's application URL verbatim, just as Kickoff does. Only
+    // application-tree leaves (including the installed System shortcuts)
+    // opt in; Places, documents, KCMs and session actions do not.
+    if (draggableApplication) {
+        if (const auto *source = qobject_cast<QAbstractItemModel *>(model)) {
+            const QModelIndex index = source->index(row, 0);
+            const int urlRole = source->roleNames().key(QByteArrayLiteral("url"), -1);
+            if (index.isValid() && urlRole >= 0) {
+                const QUrl url = source->data(index, urlRole).toUrl();
+                if (url.isLocalFile() && !url.toLocalFile().isEmpty()) {
+                    action->setProperty("_gnome2DragUrl", url);
+                    // Preserve the drag icon even when menu icons are hidden.
+                    const QVariant decoration = source->data(index, Qt::DecorationRole);
+                    QIcon dragIcon = qvariant_cast<QIcon>(decoration);
+                    if (dragIcon.isNull()) {
+                        dragIcon = QIcon::fromTheme(decoration.toString());
+                    }
+                    action->setProperty("_gnome2DragIcon", dragIcon);
+                }
+            }
+        }
+    }
 
     const QPointer<QObject> modelGuard(model);
     connect(action, &QAction::triggered, this, [modelGuard, row]() {
@@ -508,6 +534,7 @@ void Gnome2MenuBarApplet::restoreCurrentMenuActions()
 void Gnome2MenuBarApplet::onMenuAboutToHide()
 {
 
+    m_dragAction.clear();
     m_currentMenuWasConstrained = false;
 
     // Watch application-level pointer events only while our popup is open.
@@ -526,7 +553,7 @@ void Gnome2MenuBarApplet::onMenuAboutToHide()
 
 void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
 {
-    if (m_currentIndex == idx) {
+    if (m_dragInProgress || m_currentIndex == idx) {
         return;
     }
 
@@ -699,6 +726,44 @@ void Gnome2MenuBarApplet::trigger(QQuickItem *ctx, int idx)
     setCurrentIndex(idx);
 }
 
+void Gnome2MenuBarApplet::startApplicationDrag(QAction *action)
+{
+    const QUrl url = action->property("_gnome2DragUrl").toUrl();
+    if (!url.isLocalFile() || url.toLocalFile().isEmpty()) {
+        return;
+    }
+
+    QIcon icon = qvariant_cast<QIcon>(action->property("_gnome2DragIcon"));
+    if (icon.isNull()) {
+        icon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
+    }
+
+    // The applet, not a transient QAction or submenu, owns the drag. Copy
+    // all entry data before entering Qt's nested drag event loop.
+    m_dragAction.clear();
+    m_dragInProgress = true;
+    const QPointer<Gnome2MenuBarApplet> guard(this);
+    auto *drag = new QDrag(this);
+    auto *mimeData = new QMimeData;
+    mimeData->setUrls({url});
+    drag->setMimeData(mimeData);
+    drag->setPixmap(icon.pixmap(32, 32));
+
+    // Match Kickoff's copy/link actions; never move an installed launcher.
+    // Keep the native popup alive until exec returns: on Wayland its
+    // surface may be the origin of the active pointer grab.
+    drag->exec(Qt::CopyAction | Qt::LinkAction, Qt::CopyAction);
+
+    if (!guard) {
+        return;
+    }
+
+    if (m_currentMenu && m_currentMenu->isVisible()) {
+        m_currentMenu->hide();
+    }
+    m_dragInProgress = false;
+}
+
 bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
 {
     if (!validTopIndex(m_currentIndex) || !m_currentMenu || !m_currentMenu->isVisible()) {
@@ -706,6 +771,54 @@ bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
     }
 
     auto *menu = qobject_cast<QMenu *>(watched);
+    bool ownedMenu = false;
+    for (QObject *owner = menu; owner; owner = owner->parent()) {
+        if (owner == m_menuRoot.data()) {
+            ownedMenu = true;
+            break;
+        }
+    }
+    const bool panelWindow = m_buttonGrid && watched == m_buttonGrid->window();
+
+    // Observe normal presses without consuming them, so QMenu retains
+    // native click/keyboard handling until an actual drag is recognized.
+    if (ownedMenu || panelWindow) {
+        const auto type = event->type();
+        if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonRelease || type == QEvent::MouseMove) {
+            auto *mouse = static_cast<QMouseEvent *>(event);
+            if (m_dragInProgress) {
+                // Do not let a release delivered during a drag launch an app
+                // or switch the top-level menu underneath the drag source.
+                return ownedMenu;
+            }
+
+            if (type == QEvent::MouseButtonPress) {
+                m_dragAction.clear();
+                if (ownedMenu && menu->isVisible() && mouse->button() == Qt::LeftButton) {
+                    QAction *action = menu->actionAt(mouse->position().toPoint());
+                    if (action && action->isEnabled() && !action->isSeparator() && !action->menu()
+                        && action->property("_gnome2DragUrl").toUrl().isLocalFile()) {
+                        m_dragAction = action;
+                        m_dragStartPosition = mouse->globalPosition().toPoint();
+                    }
+                }
+            } else if (type == QEvent::MouseButtonRelease) {
+                m_dragAction.clear();
+            } else if (m_dragAction) {
+                if (!(mouse->buttons() & Qt::LeftButton)) {
+                    m_dragAction.clear();
+                } else if ((mouse->globalPosition().toPoint() - m_dragStartPosition).manhattanLength()
+                           >= QApplication::startDragDistance()) {
+                    startApplicationDrag(m_dragAction.data());
+                    return true;
+                } else {
+                    // Do not switch headings while a possible drag is held.
+                    return false;
+                }
+            }
+        }
+    }
+
     // Keep the root popup's native keyboard-navigation bridge. Submenus
     // retain QMenu's own keyboard navigation.
     if (event->type() == QEvent::KeyPress && menu == m_currentMenu.data()) {
@@ -747,13 +860,6 @@ bool Gnome2MenuBarApplet::eventFilter(QObject *watched, QEvent *event)
             return false;
         }
 
-        bool ownedMenu = false;
-        for (QObject *owner = menu; owner; owner = owner->parent()) {
-            if (owner == m_menuRoot.data()) {
-                ownedMenu = true;
-                break;
-            }
-        }
         if (!ownedMenu) {
             return false;
         }
