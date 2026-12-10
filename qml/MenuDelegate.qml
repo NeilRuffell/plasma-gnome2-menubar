@@ -131,6 +131,7 @@ AbstractButton {
             source: controlRoot.leadingIcon
             width: controlRoot.distributionIconSize
             height: width
+            roundToIconSize: controlRoot.requestedIconSize <= 0
             anchors.verticalCenter: parent.verticalCenter
 
             readonly property real nativeMargin: Math.max(0,
