@@ -16,6 +16,9 @@ AbstractButton {
     property bool menuIsOpen: false
     property string leadingIcon: ""
     property int requestedIconSize: 0
+    // Add 2 logical pixels of breathing room on each side of the heading,
+    // inside the clickable item rather than introducing gaps between items.
+    readonly property int extraHeadingWidth: 4
 
     signal activated()
 
@@ -66,7 +69,7 @@ AbstractButton {
     // Use the font and CT_MenuBarItem size hint supplied by the active
     // application style, not Plasma's menubar SVG margins.
     font: nativeItem.font
-    implicitWidth: nativeItem.implicitWidth
+    implicitWidth: nativeItem.implicitWidth + extraHeadingWidth
     implicitHeight: nativeItem.implicitHeight
     padding: 0
     spacing: 0
@@ -135,7 +138,7 @@ AbstractButton {
             anchors.verticalCenter: parent.verticalCenter
 
             readonly property real nativeMargin: Math.max(0,
-                (nativeItem.implicitWidth - nativeItem.contentWidth) / 2)
+                (nativeItem.implicitWidth - nativeItem.contentWidth) / 2) + controlRoot.extraHeadingWidth / 2
             x: controlRoot.mirrored
                 ? parent.width - width - nativeMargin
                 : nativeMargin
